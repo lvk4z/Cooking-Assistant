@@ -6,6 +6,12 @@ class RecipeRepository {
         Recipe(
             id = 1,
             title = "Jajecznica",
+            ingredients = listOf(
+                Ingredient("3 jajka", listOf("jajko", "jajka", "jajek", "jaj")),
+                Ingredient("10 gramów masła", listOf("masło", "masła", "masłem")),
+                Ingredient("sól do smaku", listOf("sól", "soli")),
+                Ingredient("pieprz do smaku", listOf("pieprz", "pieprzu"))
+            ),
             steps = listOf(
                 Step("Rozbij jajka do miski"),
                 Step("Dobrze wymieszaj jajka"),
@@ -18,9 +24,17 @@ class RecipeRepository {
         Recipe(
             id = 2,
             title = "Naleśniki",
+            ingredients = listOf(
+                Ingredient("200 gramów mąki", listOf("mąka", "mąki", "mąkę")),
+                Ingredient("300 mililitrów mleka", listOf("mleko", "mleka", "mleku")),
+                Ingredient("2 jajka", listOf("jajko", "jajka", "jajek", "jaj")),
+                Ingredient("szczypta soli", listOf("sól", "soli")),
+                Ingredient("1 łyżeczka cukru", listOf("cukier", "cukru")),
+                Ingredient("10 gramów masła", listOf("masło", "masła", "masłem"))
+            ),
             steps = listOf(
                 Step("Przygotuj miskę i wymieszaj mąkę, mleko i jajka"),
-                Step("Dodaj szczyptę soli i cukru do ciasta"),
+                Step("Dodaj szczyptę soli i łyżeczkę cukru do ciasta"),
                 Step("Rozgrzej patelnię z masłem", timerSeconds = 90),
                 Step("Wlej ciasto i rozprowadź na patelni"),
                 Step("Smaż naleśnik przez 2 minuty", timerSeconds = 120),
@@ -31,6 +45,16 @@ class RecipeRepository {
         Recipe(
             id = 3,
             title = "Makaron z sosem pomidorowym",
+            ingredients = listOf(
+                Ingredient("2 litry wody", listOf("woda", "wody", "wodę")),
+                Ingredient("200 gramów makaronu", listOf("makaron", "makaronu")),
+                Ingredient("1 cebula", listOf("cebula", "cebuli", "cebulę")),
+                Ingredient("1 łyżka oleju", listOf("olej", "oleju")),
+                Ingredient("400 gramów przecieru pomidorowego", listOf("przecier", "przecieru")),
+                Ingredient("2 ząbki czosnku", listOf("czosnek", "czosnku")),
+                Ingredient("1 łyżeczka oregano", listOf("oregano")),
+                Ingredient("sól do smaku", listOf("sól", "soli"))
+            ),
             steps = listOf(
                 Step("Zagotuj wodę w garnku", timerSeconds = 300),
                 Step("Dodaj sól i wrzuć makaron"),

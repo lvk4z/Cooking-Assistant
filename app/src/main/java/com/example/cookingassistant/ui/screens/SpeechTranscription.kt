@@ -2,7 +2,6 @@ package com.example.cookingassistant.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Button
@@ -10,9 +9,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
@@ -23,16 +24,27 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.cookingassistant.R
 import com.example.cookingassistant.voice.SpeechManager
+import com.example.cookingassistant.voice.handleVoiceCommand
 
 @Composable
-fun SpeechTranscription() {
+fun SpeechTranscription(
+    onNextStep: () -> Unit,
+    onPreviousStep: () -> Unit,
+    onRepeatStep: () -> Unit,
+    onQuestion: (String) -> Unit,
+    isSpeaking: Boolean
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val available = remember(context) { SpeechRecognizer.isRecognitionAvailable(context) }
+    val currentOnNextStep by rememberUpdatedState(onNextStep)
+    val currentOnPreviousStep by rememberUpdatedState(onPreviousStep)
+    val currentOnRepeatStep by rememberUpdatedState(onRepeatStep)
+    val currentOnQuestion by rememberUpdatedState(onQuestion)
     var text by rememberSaveable { mutableStateOf("") }
     var partialText by remember { mutableStateOf("") }
     var permissionDenied by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<Int?>(null) }
+    var error by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
     val manager = remember(context) {
         SpeechManager(
             context,
@@ -41,16 +53,30 @@ fun SpeechTranscription() {
                 text = listOf(text, result.trim()).filter { it.isNotBlank() }.joinToString(" ")
                 partialText = ""
             },
-            onError = { error = it }
+            onRecognizedText = { result ->
+                handleVoiceCommand(
+                    result,
+                    onNextStep = currentOnNextStep,
+                    onPreviousStep = currentOnPreviousStep,
+                    onRepeatStep = currentOnRepeatStep
+                )
+                currentOnQuestion(result)
+            },
+            onLoading = { loading = it },
+            onError = { error = true }
         )
     }
 
+    SideEffect {
+        manager.setPaused(isSpeaking)
+    }
+
     fun startIfAllowed() {
-        if (available && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         ) {
             permissionDenied = false
-            error = null
+            error = false
             manager.start()
         }
     }
@@ -62,13 +88,11 @@ fun SpeechTranscription() {
         if (granted) startIfAllowed()
     }
 
-    LaunchedEffect(available) {
-        if (available) {
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                startIfAllowed()
-            } else {
-                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }
+    LaunchedEffect(Unit) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startIfAllowed()
+        } else {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
@@ -83,20 +107,20 @@ fun SpeechTranscription() {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            manager.stop()
+            manager.shutdown()
         }
     }
 
     val displayedText = listOf(text, partialText).filter { it.isNotBlank() }.joinToString(" ")
     Text(text = stringResource(R.string.speech_result, displayedText))
-    if (!available) {
-        Text(text = stringResource(R.string.speech_unavailable))
-    } else if (permissionDenied) {
+    if (permissionDenied) {
         Text(text = stringResource(R.string.speech_permission_denied))
-    } else if (error != null) {
-        Text(text = stringResource(R.string.speech_error, error!!))
+    } else if (error) {
+        Text(text = stringResource(R.string.speech_error))
+    } else if (loading) {
+        Text(text = stringResource(R.string.speech_preparing))
     }
-    if (available && (permissionDenied || error != null)) {
+    if (permissionDenied || error) {
         Button(onClick = {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 startIfAllowed()

@@ -2,11 +2,18 @@
 <resources>
     <string name="app_name">Asystent gotowania</string>
     <string name="recipe_list_title">Przepisy</string>
-    <string name="speech_result">tts: %1$s</string>
-    <string name="speech_unavailable">Rozpoznawanie mowy jest niedostępne na tym urządzeniu.</string>
+    <string name="speech_result">stt: %1$s</string>
+    <string name="speech_preparing">Przygotowywanie rozpoznawania mowy…</string>
     <string name="speech_permission_denied">Brak zgody na mikrofon. Transkrypcja jest wyłączona.</string>
-    <string name="speech_error">Błąd rozpoznawania mowy: %1$d</string>
+    <string name="speech_error">Nie udało się uruchomić rozpoznawania mowy. Spróbuj ponownie.</string>
     <string name="speech_retry">Włącz słuchanie</string>
+    <string name="speech_ingredient_answer">W przepisie: %1$s.</string>
+    <string name="speech_ingredient_unknown">Nie znam ilości tego składnika w tym przepisie.</string>
+    <string name="speech_ingredient_multiple">Zapytaj o jeden składnik.</string>
+    <string name="cooking_ingredients">Składniki (przykładowe ilości):</string>
+    <string name="ingredients_check_hint">Zaznacz przygotowane składniki. To nie jest wymagane, aby zacząć.</string>
+    <string name="ingredients_start">Start gotowania</string>
+    <string name="ingredients_back">Wróć do przepisów</string>
     <string name="timer_remaining">Krok %1$d: %2$d:%3$02d</string>
     <string name="timer_finished">Krok %1$d: czas minął</string>
     <string name="timer_restart">Uruchom minutnik ponownie</string>

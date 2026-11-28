@@ -21,11 +21,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.cookingassistant.R
 import com.example.cookingassistant.ui.CookingUiState
 import com.example.cookingassistant.voice.TtsManager
+import com.example.cookingassistant.voice.findQuestionIngredients
 import java.text.NumberFormat
 
 @Composable
@@ -39,12 +41,14 @@ fun CookingScreen(
 ) {
     val step = state.recipe.steps[state.currentStepIndex]
     val context = LocalContext.current
+    val resources = LocalResources.current
     var ttsManager by remember(context, state.recipe.id) {
         mutableStateOf<TtsManager?>(null)
     }
+    var isSpeaking by remember(context, state.recipe.id) { mutableStateOf(false) }
 
     DisposableEffect(context, state.recipe.id) {
-        val manager = TtsManager(context)
+        val manager = TtsManager(context) { isSpeaking = it }
         ttsManager = manager
         onDispose {
             manager.shutdown()
@@ -107,7 +111,23 @@ fun CookingScreen(
                     }
                 )
             }
-            SpeechTranscription()
+            SpeechTranscription(
+                onNextStep = onNextStep,
+                onPreviousStep = onPreviousStep,
+                onRepeatStep = { ttsManager?.speak(step.text) },
+                onQuestion = { question ->
+                    val matches = findQuestionIngredients(question, state.recipe.ingredients)
+                    if (matches != null) {
+                        val answer = when (matches.size) {
+                            0 -> resources.getString(R.string.speech_ingredient_unknown)
+                            1 -> resources.getString(R.string.speech_ingredient_answer, matches[0].amount)
+                            else -> resources.getString(R.string.speech_ingredient_multiple)
+                        }
+                        ttsManager?.speak(answer)
+                    }
+                },
+                isSpeaking = isSpeaking
+            )
         }
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -1,6 +1,52 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val voiceModelAssets = layout.buildDirectory.dir("generated/voiceModelAssets")
+val prepareVoiceModel = tasks.register("prepareVoiceModel") {
+    val modelZip = layout.buildDirectory.file("voiceModel/vosk-model-small-pl-0.22.zip")
+    outputs.dir(voiceModelAssets)
+
+    doLast {
+        val archive = modelZip.get().asFile
+        val downloaded = if (!archive.exists()) {
+            archive.parentFile.mkdirs()
+            val partial = archive.resolveSibling("${archive.name}.part")
+            URI("https://alphacephei.com/vosk/models/vosk-model-small-pl-0.22.zip")
+                .toURL().openStream().use { input ->
+                    partial.outputStream().use { output -> input.copyTo(output) }
+                }
+            partial
+        } else archive
+        val digest = MessageDigest.getInstance("SHA-256")
+        downloaded.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        val checksum = digest.digest().joinToString("") { "%02x".format(it) }
+        check(checksum == "c4cd16498ea544f446f9e9a55cbd602b71cfe5a2b6f2b0834d81e1b6fce15f0d") {
+            "Invalid Vosk model checksum: $downloaded"
+        }
+        if (downloaded != archive) {
+            check(downloaded.renameTo(archive)) { "Could not save Vosk model: $archive" }
+        }
+        copy {
+            from(zipTree(archive)) {
+                eachFile { path = path.replaceFirst("vosk-model-small-pl-0.22/", "model-pl/") }
+                includeEmptyDirs = false
+            }
+            into(voiceModelAssets)
+        }
+        voiceModelAssets.get().file("model-pl/uuid").asFile.writeText("vosk-model-small-pl-0.22")
+    }
 }
 
 android {
@@ -19,10 +65,16 @@ android {
         compose = true
     }
 
+    sourceSets["main"].assets.directories.add(voiceModelAssets.get().asFile.absolutePath)
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+tasks.named("preBuild") {
+    dependsOn(prepareVoiceModel)
 }
 
 dependencies {
@@ -36,4 +88,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-navigation3:2.11.0")
     implementation("androidx.navigation3:navigation3-runtime:1.1.7")
     implementation("androidx.navigation3:navigation3-ui:1.1.7")
+    implementation("com.alphacephei:vosk-android:0.3.75@aar")
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
 }

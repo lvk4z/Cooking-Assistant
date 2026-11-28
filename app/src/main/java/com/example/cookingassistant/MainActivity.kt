@@ -22,11 +22,14 @@ import androidx.navigation3.ui.NavDisplay
 import com.example.cookingassistant.data.RecipeRepository
 import com.example.cookingassistant.ui.CookingViewModel
 import com.example.cookingassistant.ui.screens.CookingScreen
+import com.example.cookingassistant.ui.screens.RecipeIngredientsScreen
 import com.example.cookingassistant.ui.screens.RecipeListScreen
 
 class MainActivity : ComponentActivity() {
 
     private data object RecipeListRoute
+
+    private data class IngredientsRoute(val recipeId: Int)
 
     private data class CookingRoute(val recipeId: Int)
 
@@ -62,7 +65,26 @@ class MainActivity : ComponentActivity() {
                                         recipes = recipes,
                                         onRecipeClick = { id ->
                                             Log.d("CookingAssistant", "Open recipe: $id")
-                                            backStack.add(CookingRoute(id))
+                                            backStack.add(IngredientsRoute(id))
+                                        }
+                                    )
+                                }
+
+                                is IngredientsRoute -> NavEntry(key) {
+                                    val recipe = requireNotNull(repository.getById(key.recipeId)) {
+                                        "Recipe not found: ${key.recipeId}"
+                                    }
+                                    RecipeIngredientsScreen(
+                                        recipe = recipe,
+                                        onStart = {
+                                            if (backStack.lastOrNull() == key) {
+                                                backStack.add(CookingRoute(key.recipeId))
+                                            }
+                                        },
+                                        onBack = {
+                                            if (backStack.lastOrNull() == key) {
+                                                backStack.removeAt(backStack.lastIndex)
+                                            }
                                         }
                                     )
                                 }
@@ -83,7 +105,7 @@ class MainActivity : ComponentActivity() {
                                         onRestartTimer = cookingViewModel::restartCurrentTimer,
                                         onExit = {
                                             Log.d("CookingAssistant", "Exit cooking")
-                                            if (backStack.size > 1) {
+                                            while (backStack.size > 1) {
                                                 backStack.removeAt(backStack.lastIndex)
                                             }
                                         }
