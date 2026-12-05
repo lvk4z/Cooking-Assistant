@@ -93,7 +93,8 @@ class MainActivity : ComponentActivity() {
                                     val cookingViewModel: CookingViewModel = viewModel(
                                         factory = CookingViewModel.factory(
                                             repository,
-                                            key.recipeId
+                                            key.recipeId,
+                                            applicationContext
                                         )
                                     )
                                     val state by cookingViewModel.uiState

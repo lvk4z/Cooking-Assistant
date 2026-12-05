@@ -1,5 +1,11 @@
 package com.example.cookingassistant.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.cookingassistant.R
 import com.example.cookingassistant.ui.CookingUiState
+import com.example.cookingassistant.ui.CookingTimerScheduler
 import com.example.cookingassistant.voice.TtsManager
 import com.example.cookingassistant.voice.findQuestionIngredients
 import java.text.NumberFormat
@@ -46,6 +53,22 @@ fun CookingScreen(
         mutableStateOf<TtsManager?>(null)
     }
     var isSpeaking by remember(context, state.recipe.id) { mutableStateOf(false) }
+    var notificationsAllowed by remember {
+        mutableStateOf(CookingTimerScheduler.notificationPermissionGranted(context))
+    }
+    var exactAlarmsAllowed by remember {
+        mutableStateOf(CookingTimerScheduler.hasExactAlarmAccess(context))
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsAllowed = granted
+    }
+    val exactAlarmSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        exactAlarmsAllowed = CookingTimerScheduler.hasExactAlarmAccess(context)
+    }
 
     DisposableEffect(context, state.recipe.id) {
         val manager = TtsManager(context) { isSpeaking = it }
@@ -110,6 +133,36 @@ fun CookingScreen(
                         )
                     }
                 )
+            }
+            if (!notificationsAllowed) {
+                Text(text = stringResource(R.string.timer_notification_permission_denied))
+                Button(
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationPermissionLauncher.launch(
+                                android.Manifest.permission.POST_NOTIFICATIONS
+                            )
+                        }
+                    }
+                ) {
+                    Text(text = stringResource(R.string.timer_notification_permission_button))
+                }
+            }
+            if (!exactAlarmsAllowed) {
+                Text(text = stringResource(R.string.timer_exact_alarm_denied))
+                Button(
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            exactAlarmSettingsLauncher.launch(
+                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                    data = Uri.parse("package:${context.packageName}")
+                                }
+                            )
+                        }
+                    }
+                ) {
+                    Text(text = stringResource(R.string.timer_exact_alarm_button))
+                }
             }
             SpeechTranscription(
                 onNextStep = onNextStep,

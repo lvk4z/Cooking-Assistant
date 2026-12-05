@@ -17,6 +17,14 @@
     <string name="timer_remaining">Krok %1$d: %2$d:%3$02d</string>
     <string name="timer_finished">Krok %1$d: czas minął</string>
     <string name="timer_restart">Uruchom minutnik ponownie</string>
+    <string name="timer_notification_channel">Minutniki gotowania</string>
+    <string name="timer_notification_channel_description">Dźwiękowe powiadomienia po zakończeniu minutników kroków.</string>
+    <string name="timer_notification_title">Minął czas: %1$s</string>
+    <string name="timer_notification_text">Minutnik kroku %1$d zakończył odliczanie.</string>
+    <string name="timer_notification_permission_denied">Włącz powiadomienia, aby usłyszeć zakończenie minutnika.</string>
+    <string name="timer_notification_permission_button">Włącz powiadomienia</string>
+    <string name="timer_exact_alarm_denied">Dokładność minutnika może być ograniczona przez system.</string>
+    <string name="timer_exact_alarm_button">Zezwól na dokładne minutniki</string>
     <string name="cooking_title">Gotowanie: %1$s</string>
     <string name="cooking_step_progress">Krok %1$d z %2$d</string>
     <string name="cooking_step_time">Czas: %1$s min</string>

@@ -2,6 +2,7 @@ package com.example.cookingassistant.ui
 
 import android.os.SystemClock
 import android.util.Log
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -16,9 +17,11 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class CookingViewModel(
     repository: RecipeRepository,
-    recipeId: Int
+    recipeId: Int,
+    context: Context
 ) : ViewModel() {
 
+    private val timerScheduler = CookingTimerScheduler(context)
     private val recipe = requireNotNull(repository.getById(recipeId)) {
         "Recipe not found: $recipeId"
     }
@@ -92,13 +95,21 @@ class CookingViewModel(
         _uiState.update { state ->
             state.copy(timers = state.timers.filterNot { it.stepIndex == stepIndex } + timer)
         }
+        timerScheduler.schedule(recipe.id, recipe.title, stepIndex, timer.endTimeMillis)
         Log.d("CookingTimer", "Timer started for step ${stepIndex + 1}")
     }
 
+    override fun onCleared() {
+        _uiState.value.timers.forEach { timer ->
+            timerScheduler.cancel(recipe.id, recipe.title, timer.stepIndex)
+        }
+        super.onCleared()
+    }
+
     companion object {
-        fun factory(repository: RecipeRepository, recipeId: Int) = viewModelFactory {
+        fun factory(repository: RecipeRepository, recipeId: Int, context: Context) = viewModelFactory {
             initializer {
-                CookingViewModel(repository, recipeId)
+                CookingViewModel(repository, recipeId, context.applicationContext)
             }
         }
     }

@@ -12,15 +12,15 @@ czasu.
 ## Funkcje
 
 ### MUST
-- [ ] **Bezdotykowa nawigacja** – komendy głosowe: „dalej", „wstecz", „powtórz"
+- [ ] **Bezdotykowa nawigacja** – lokalny nasłuch i komendy „dalej",
+      „wstecz", „powtórz" wymagają jeszcze testów na urządzeniach
 - [x] **Synteza mowy (TTS)** – aplikacja czyta na głos kolejne kroki
-- [ ] **Minutniki w tle** – automatyczne uruchamianie timera dla kroku,
-      śledzenie wielu timerów naraz, powiadomienia dźwiękowe
+- [x] **Minutniki w tle** – automatyczne odliczanie dla kroków, wiele timerów
+      i dźwiękowe powiadomienia; dokładność zależy od zgód systemowych
 
 ### COULD
 - [ ] **Gesty** – przesunięcie dłoni nad telefonem (czujnik zbliżeniowy)
       lub rozpoznawanie gestów kamerą (MediaPipe)
-
 ## Plan rozwoju
 
 | Tydzień | Termin | Planowane elementy |
