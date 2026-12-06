@@ -3,6 +3,8 @@ package com.example.cookingassistant.ui
 import android.os.SystemClock
 import android.util.Log
 import android.content.Context
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -18,7 +20,8 @@ import kotlin.time.Duration.Companion.milliseconds
 class CookingViewModel(
     repository: RecipeRepository,
     recipeId: Int,
-    context: Context
+    context: Context,
+    private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
     private val timerScheduler = CookingTimerScheduler(context)
@@ -30,21 +33,37 @@ class CookingViewModel(
         require(recipe.steps.isNotEmpty()) { "Recipe has no steps: $recipeId" }
     }
 
-    private val _uiState = MutableStateFlow(CookingUiState(recipe))
+    private val restoredStepIndex = restoreCurrentStepIndex(
+        savedStateHandle.get(KEY_CURRENT_STEP_INDEX),
+        recipe.steps.size
+    )
+    private val restoredTimers = restoreCookingTimers(
+        savedStateHandle.get<ArrayList<String>>(KEY_TIMERS) ?: arrayListOf(),
+        recipe.steps.size,
+        SystemClock.elapsedRealtime()
+    )
+    private val _uiState = MutableStateFlow(
+        CookingUiState(
+            recipe = recipe,
+            currentStepIndex = restoredStepIndex,
+            timers = restoredTimers
+        )
+    )
     val uiState = _uiState.asStateFlow()
 
     init {
-        startTimerIfNeeded(0)
+        restoredTimers.filter { it.remainingSeconds > 0 }.forEach { timer ->
+            timerScheduler.schedule(recipe.id, recipe.title, timer.stepIndex, timer.endTimeMillis)
+        }
+        saveProgress()
+        startTimerIfNeeded(restoredStepIndex)
         viewModelScope.launch {
             while (true) {
                 delay(1000.milliseconds)
                 val now = SystemClock.elapsedRealtime()
                 _uiState.update { state ->
                     state.copy(timers = state.timers.map { timer ->
-                        timer.copy(
-                            remainingSeconds = ((timer.endTimeMillis - now + 999)
-                                .coerceAtLeast(0) / 1000).toInt()
-                        )
+                        timer.copy(remainingSeconds = remainingSeconds(timer.endTimeMillis, now))
                     })
                 }
             }
@@ -59,6 +78,7 @@ class CookingViewModel(
                 state
             }
         }
+        saveProgress()
         startTimerIfNeeded(_uiState.value.currentStepIndex)
     }
 
@@ -70,6 +90,7 @@ class CookingViewModel(
                 state
             }
         }
+        saveProgress()
         startTimerIfNeeded(_uiState.value.currentStepIndex)
     }
 
@@ -95,8 +116,15 @@ class CookingViewModel(
         _uiState.update { state ->
             state.copy(timers = state.timers.filterNot { it.stepIndex == stepIndex } + timer)
         }
+        saveProgress()
         timerScheduler.schedule(recipe.id, recipe.title, stepIndex, timer.endTimeMillis)
         Log.d("CookingTimer", "Timer started for step ${stepIndex + 1}")
+    }
+
+    private fun saveProgress() {
+        val state = _uiState.value
+        savedStateHandle[KEY_CURRENT_STEP_INDEX] = state.currentStepIndex
+        savedStateHandle[KEY_TIMERS] = saveCookingTimers(state.timers)
     }
 
     override fun onCleared() {
@@ -107,9 +135,17 @@ class CookingViewModel(
     }
 
     companion object {
+        private const val KEY_CURRENT_STEP_INDEX = "current_step_index"
+        private const val KEY_TIMERS = "cooking_timers"
+
         fun factory(repository: RecipeRepository, recipeId: Int, context: Context) = viewModelFactory {
             initializer {
-                CookingViewModel(repository, recipeId, context.applicationContext)
+                CookingViewModel(
+                    repository,
+                    recipeId,
+                    context.applicationContext,
+                    createSavedStateHandle()
+                )
             }
         }
     }

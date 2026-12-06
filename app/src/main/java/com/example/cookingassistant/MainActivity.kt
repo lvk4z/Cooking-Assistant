@@ -1,8 +1,10 @@
 package com.example.cookingassistant
 
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +14,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -24,6 +29,7 @@ import com.example.cookingassistant.ui.CookingViewModel
 import com.example.cookingassistant.ui.screens.CookingScreen
 import com.example.cookingassistant.ui.screens.RecipeIngredientsScreen
 import com.example.cookingassistant.ui.screens.RecipeListScreen
+import com.example.cookingassistant.ui.theme.CookingAssistantTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -35,15 +41,39 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(
+                AndroidColor.TRANSPARENT,
+                AndroidColor.TRANSPARENT
+            ),
+            navigationBarStyle = SystemBarStyle.light(
+                AndroidColor.TRANSPARENT,
+                AndroidColor.TRANSPARENT
+            )
+        )
 
         setContent {
             val repository = remember { RecipeRepository() }
             val recipes = remember { repository.getAll() }
-            val backStack = remember { mutableStateListOf<Any>(RecipeListRoute) }
+            val backStack = rememberSaveable(
+                saver = listSaver<SnapshotStateList<Any>, String>(
+                    save = { stack -> stack.map(::saveRoute) },
+                    restore = { savedRoutes ->
+                        mutableStateListOf<Any>().apply {
+                            addAll(savedRoutes.map(::restoreRoute))
+                            if (isEmpty()) add(RecipeListRoute)
+                        }
+                    }
+                )
+            ) {
+                mutableStateListOf<Any>(RecipeListRoute)
+            }
 
-            MaterialTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+            CookingAssistantTheme {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = MaterialTheme.colorScheme.background
+                ) { innerPadding ->
                     NavDisplay(
                         backStack = backStack,
                         entryDecorators = listOf(
@@ -120,5 +150,27 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun saveRoute(route: Any): String = when (route) {
+        RecipeListRoute -> "recipes"
+        is IngredientsRoute -> "ingredients:${route.recipeId}"
+        is CookingRoute -> "cooking:${route.recipeId}"
+        else -> error("Unknown route: $route")
+    }
+
+    private fun restoreRoute(savedRoute: String): Any = when {
+        savedRoute == "recipes" -> RecipeListRoute
+        savedRoute.startsWith("ingredients:") -> {
+            val recipeId = savedRoute.substringAfter(':').toIntOrNull()
+                ?: error("Invalid saved ingredients route: $savedRoute")
+            IngredientsRoute(recipeId)
+        }
+        savedRoute.startsWith("cooking:") -> {
+            val recipeId = savedRoute.substringAfter(':').toIntOrNull()
+                ?: error("Invalid saved cooking route: $savedRoute")
+            CookingRoute(recipeId)
+        }
+        else -> error("Unknown saved route: $savedRoute")
     }
 }

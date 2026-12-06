@@ -30,3 +30,31 @@ fun findQuestionIngredients(text: String, ingredients: List<Ingredient>): List<I
     }
     return ingredients.filter { ingredient -> ingredient.names.any { it in words } }
 }
+
+fun isTimerRemainingQuestion(text: String): Boolean {
+    val words = text.lowercase(Locale.forLanguageTag("pl-PL"))
+        .split(Regex("[^\\p{L}\\p{N}]+"))
+    if ("ile" !in words) return false
+
+    return words.any {
+        it in setOf(
+            "czas",
+            "czasu",
+            "minut",
+            "minuta",
+            "minuty",
+            "minutę",
+            "sekund",
+            "sekunda",
+            "sekundy",
+            "sekundę",
+            "timer",
+            "timera",
+            "timerze",
+            "zostało",
+            "zostalo",
+            "pozostało",
+            "pozostalo"
+        )
+    }
+}

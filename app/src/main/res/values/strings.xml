@@ -2,7 +2,12 @@
 <resources>
     <string name="app_name">Asystent gotowania</string>
     <string name="recipe_list_title">Przepisy</string>
+    <string name="recipe_list_subtitle">Wybierz przepis i przygotuj coś dobrego.</string>
+    <string name="recipe_card_summary">%1$s · %2$s</string>
+    <string name="recipe_list_empty">Brak przepisów do wyświetlenia.</string>
     <string name="speech_result">stt: %1$s</string>
+    <string name="speech_listening">Nasłuch jest aktywny.</string>
+    <string name="speech_paused">Nasłuch wstrzymany na czas wypowiedzi.</string>
     <string name="speech_preparing">Przygotowywanie rozpoznawania mowy…</string>
     <string name="speech_permission_denied">Brak zgody na mikrofon. Transkrypcja jest wyłączona.</string>
     <string name="speech_error">Nie udało się uruchomić rozpoznawania mowy. Spróbuj ponownie.</string>
@@ -10,13 +15,18 @@
     <string name="speech_ingredient_answer">W przepisie: %1$s.</string>
     <string name="speech_ingredient_unknown">Nie znam ilości tego składnika w tym przepisie.</string>
     <string name="speech_ingredient_multiple">Zapytaj o jeden składnik.</string>
-    <string name="cooking_ingredients">Składniki (przykładowe ilości):</string>
-    <string name="ingredients_check_hint">Zaznacz przygotowane składniki. To nie jest wymagane, aby zacząć.</string>
+    <string name="ingredients_subtitle">PRZED GOTOWANIEM</string>
+    <string name="cooking_ingredients">Składniki</string>
+    <string name="ingredients_check_hint">Ilości są przykładowe. Zaznaczenie składników nie jest wymagane, aby zacząć.</string>
+    <string name="ingredients_progress">Gotowe: %1$d z %2$d</string>
     <string name="ingredients_start">Start gotowania</string>
     <string name="ingredients_back">Wróć do przepisów</string>
     <string name="timer_remaining">Krok %1$d: %2$d:%3$02d</string>
     <string name="timer_finished">Krok %1$d: czas minął</string>
     <string name="timer_restart">Uruchom minutnik ponownie</string>
+    <string name="timer_voice_finished">Minutnik z kroku %1$d się skończył.</string>
+    <string name="timer_voice_none_active">Nie ma aktywnych minutników.</string>
+    <string name="timer_voice_remaining">W kroku %1$d zostało %2$s.</string>
     <string name="timer_notification_channel">Minutniki gotowania</string>
     <string name="timer_notification_channel_description">Dźwiękowe powiadomienia po zakończeniu minutników kroków.</string>
     <string name="timer_notification_title">Minął czas: %1$s</string>
@@ -27,6 +37,9 @@
     <string name="timer_exact_alarm_button">Zezwól na dokładne minutniki</string>
     <string name="cooking_title">Gotowanie: %1$s</string>
     <string name="cooking_step_progress">Krok %1$d z %2$d</string>
+    <string name="cooking_current_step">TERAZ</string>
+    <string name="cooking_timers_title">Minutniki</string>
+    <string name="voice_section_title">Sterowanie głosem</string>
     <string name="cooking_step_time">Czas: %1$s min</string>
     <string name="cooking_previous_step">Wstecz</string>
     <string name="cooking_next_step">Dalej</string>

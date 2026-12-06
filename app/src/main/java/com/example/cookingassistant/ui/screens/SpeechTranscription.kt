@@ -2,9 +2,13 @@ package com.example.cookingassistant.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -17,7 +21,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -50,7 +57,7 @@ fun SpeechTranscription(
             context,
             onPartialText = { partialText = it },
             onFinalText = { result ->
-                text = listOf(text, result.trim()).filter { it.isNotBlank() }.joinToString(" ")
+                text = result.trim()
                 partialText = ""
             },
             onRecognizedText = { result ->
@@ -112,23 +119,55 @@ fun SpeechTranscription(
     }
 
     val displayedText = listOf(text, partialText).filter { it.isNotBlank() }.joinToString(" ")
-    Text(text = stringResource(R.string.speech_result, displayedText))
-    if (permissionDenied) {
-        Text(text = stringResource(R.string.speech_permission_denied))
-    } else if (error) {
-        Text(text = stringResource(R.string.speech_error))
-    } else if (loading) {
-        Text(text = stringResource(R.string.speech_preparing))
-    }
-    if (permissionDenied || error) {
-        Button(onClick = {
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                startIfAllowed()
-            } else {
-                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.speech_result, displayedText),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (permissionDenied) {
+            Text(
+                text = stringResource(R.string.speech_permission_denied),
+                color = MaterialTheme.colorScheme.error
+            )
+        } else if (error) {
+            Text(
+                text = stringResource(R.string.speech_error),
+                color = MaterialTheme.colorScheme.error
+            )
+        } else if (loading) {
+            Text(
+                text = stringResource(R.string.speech_preparing),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Text(
+                text = stringResource(
+                    if (isSpeaking) R.string.speech_paused else R.string.speech_listening
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (permissionDenied || error) {
+            Button(
+                onClick = {
+                    if (ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        startIfAllowed()
+                    } else {
+                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                },
+                modifier = Modifier.padding(top = 2.dp)
+            ) {
+                Text(text = stringResource(R.string.speech_retry))
             }
-        }) {
-            Text(text = stringResource(R.string.speech_retry))
         }
     }
 }
