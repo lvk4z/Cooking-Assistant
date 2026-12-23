@@ -16,8 +16,6 @@ import java.util.concurrent.Executors
 
 class SpeechManager(
     private val context: Context,
-    private val onPartialText: (String) -> Unit,
-    private val onFinalText: (String) -> Unit,
     private val onRecognizedText: (String) -> Unit,
     private val onLoading: (Boolean) -> Unit,
     private val onError: () -> Unit
@@ -81,18 +79,12 @@ class SpeechManager(
             val service = SpeechService(newRecognizer, 16000f)
             speechService = service
             val started = service.startListening(object : RecognitionListener {
-                override fun onPartialResult(hypothesis: String) {
-                    if (active && !paused && session == currentSession) {
-                        readText(hypothesis, "partial")?.let(onPartialText)
-                    }
-                }
+                override fun onPartialResult(hypothesis: String) = Unit
 
                 override fun onResult(hypothesis: String) {
                     if (!active || paused || session != currentSession) return
                     val text = readText(hypothesis, "text") ?: return
-                    onPartialText("")
                     if (text.isNotBlank()) {
-                        onFinalText(text)
                         onRecognizedText(text)
                     }
                 }
@@ -160,7 +152,6 @@ class SpeechManager(
         speechService = null
         recognizer?.close()
         recognizer = null
-        onPartialText("")
     }
 
     fun shutdown() {

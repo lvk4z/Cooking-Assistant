@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,7 +32,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +45,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.cookingassistant.R
+import com.example.cookingassistant.gesture.ProximityGestureAction
+import com.example.cookingassistant.gesture.ProximityGestureManager
 import com.example.cookingassistant.ui.CookingTimer
 import com.example.cookingassistant.ui.CookingUiState
 import com.example.cookingassistant.ui.CookingTimerScheduler
@@ -59,19 +64,39 @@ fun CookingScreen(
     onExit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val step = state.recipe.steps[state.currentStepIndex]
+    val recipe = state.recipe
+    if (recipe == null) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = stringResource(R.string.recipe_loading),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        return
+    }
+
+    val step = recipe.steps[state.currentStepIndex]
     val context = LocalContext.current
     val resources = LocalResources.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val view = LocalView.current
-    var ttsManager by remember(context, state.recipe.id) {
+    val currentOnNextStep by rememberUpdatedState(onNextStep)
+    val currentOnPreviousStep by rememberUpdatedState(onPreviousStep)
+    val currentStepText by rememberUpdatedState(step.text)
+    var ttsManager by remember(context, recipe.id) {
         mutableStateOf<TtsManager?>(null)
     }
-    var isSpeaking by remember(context, state.recipe.id) { mutableStateOf(false) }
+    var isSpeaking by remember(context, recipe.id) { mutableStateOf(false) }
     var screenStarted by remember(lifecycleOwner) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     }
-    var runningTimerSteps by remember(state.recipe.id) {
+    var runningTimerSteps by remember(recipe.id) {
         mutableStateOf(state.timers.filter { it.remainingSeconds > 0 }.map { it.stepIndex }.toSet())
     }
     var notificationsAllowed by remember {
@@ -79,6 +104,15 @@ fun CookingScreen(
     }
     var exactAlarmsAllowed by remember {
         mutableStateOf(CookingTimerScheduler.hasExactAlarmAccess(context))
+    }
+    val gestureManager = remember(context, recipe.id) {
+        ProximityGestureManager(context) { action ->
+            when (action) {
+                ProximityGestureAction.NEXT_STEP -> currentOnNextStep()
+                ProximityGestureAction.PREVIOUS_STEP -> currentOnPreviousStep()
+                ProximityGestureAction.READ_STEP -> ttsManager?.speak(currentStepText)
+            }
+        }
     }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -91,7 +125,7 @@ fun CookingScreen(
         exactAlarmsAllowed = CookingTimerScheduler.hasExactAlarmAccess(context)
     }
 
-    DisposableEffect(context, state.recipe.id) {
+    DisposableEffect(context, recipe.id) {
         val manager = TtsManager(context) { isSpeaking = it }
         ttsManager = manager
         onDispose {
@@ -106,19 +140,31 @@ fun CookingScreen(
         onDispose { view.keepScreenOn = wasKeepingScreenOn }
     }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, gestureManager) {
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            gestureManager.start()
+        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> screenStarted = true
-                Lifecycle.Event.ON_STOP -> screenStarted = false
+                Lifecycle.Event.ON_START -> {
+                    screenStarted = true
+                    gestureManager.start()
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    screenStarted = false
+                    gestureManager.stop()
+                }
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            gestureManager.stop()
+        }
     }
 
-    LaunchedEffect(ttsManager, state.recipe.id, state.currentStepIndex, step.text) {
+    LaunchedEffect(ttsManager, recipe.id, state.currentStepIndex, step.text) {
         ttsManager?.speak(step.text)
     }
 
@@ -135,7 +181,16 @@ fun CookingScreen(
             val message = finishedTimers
                 .sortedBy { it.stepIndex }
                 .joinToString(" ") { timer ->
-                    resources.getString(R.string.timer_voice_finished, timer.stepIndex + 1)
+                    val doneText = recipe.steps.getOrNull(timer.stepIndex)?.timerDoneText
+                    if (doneText.isNullOrBlank()) {
+                        resources.getString(R.string.timer_voice_finished, timer.stepIndex + 1)
+                    } else {
+                        resources.getString(
+                            R.string.timer_voice_finished_with_action,
+                            timer.stepIndex + 1,
+                            doneText
+                        )
+                    }
                 }
             ttsManager?.speak(message)
         }
@@ -168,7 +223,7 @@ fun CookingScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = stringResource(R.string.cooking_title, state.recipe.title),
+                        text = stringResource(R.string.cooking_title, recipe.title),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -176,14 +231,14 @@ fun CookingScreen(
                         text = stringResource(
                             R.string.cooking_step_progress,
                             state.currentStepIndex + 1,
-                            state.recipe.steps.size
+                            recipe.steps.size
                         ),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
                     LinearProgressIndicator(
                         progress = {
-                            (state.currentStepIndex + 1).toFloat() / state.recipe.steps.size
+                            (state.currentStepIndex + 1).toFloat() / recipe.steps.size
                         },
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.primary,
@@ -316,55 +371,35 @@ fun CookingScreen(
                 }
             }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.voice_section_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    SpeechTranscription(
-                        onNextStep = onNextStep,
-                        onPreviousStep = onPreviousStep,
-                        onRepeatStep = { ttsManager?.speak(step.text) },
-                        onQuestion = { question ->
-                            if (isTimerRemainingQuestion(question)) {
-                                ttsManager?.speak(timerRemainingAnswer(state.timers, resources))
-                            } else {
-                                val matches = findQuestionIngredients(
-                                    question,
-                                    state.recipe.ingredients
+            SpeechTranscription(
+                onNextStep = onNextStep,
+                onPreviousStep = onPreviousStep,
+                onRepeatStep = { ttsManager?.speak(step.text) },
+                onQuestion = { question ->
+                    if (isTimerRemainingQuestion(question)) {
+                        ttsManager?.speak(timerRemainingAnswer(state.timers, resources))
+                    } else {
+                        val matches = findQuestionIngredients(
+                            question,
+                            recipe.ingredients
+                        )
+                        if (matches != null) {
+                            val answer = when (matches.size) {
+                                0 -> resources.getString(R.string.speech_ingredient_unknown)
+                                1 -> resources.getString(
+                                    R.string.speech_ingredient_answer,
+                                    matches[0].amount
                                 )
-                                if (matches != null) {
-                                    val answer = when (matches.size) {
-                                        0 -> resources.getString(R.string.speech_ingredient_unknown)
-                                        1 -> resources.getString(
-                                            R.string.speech_ingredient_answer,
-                                            matches[0].amount
-                                        )
-                                        else -> resources.getString(
-                                            R.string.speech_ingredient_multiple
-                                        )
-                                    }
-                                    ttsManager?.speak(answer)
-                                }
+                                else -> resources.getString(
+                                    R.string.speech_ingredient_multiple
+                                )
                             }
-                        },
-                        isSpeaking = isSpeaking
-                    )
-                }
-            }
+                            ttsManager?.speak(answer)
+                        }
+                    }
+                },
+                isSpeaking = isSpeaking
+            )
         }
 
         Row(
@@ -381,7 +416,7 @@ fun CookingScreen(
             }
             Button(
                 onClick = onNextStep,
-                enabled = state.currentStepIndex < state.recipe.steps.lastIndex,
+                enabled = state.currentStepIndex < recipe.steps.lastIndex,
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(14.dp)
             ) {

@@ -18,46 +18,50 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
 class CookingViewModel(
-    repository: RecipeRepository,
-    recipeId: Int,
+    private val repository: RecipeRepository,
+    private val recipeId: Int,
     context: Context,
     private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
     private val timerScheduler = CookingTimerScheduler(context)
-    private val recipe = requireNotNull(repository.getById(recipeId)) {
-        "Recipe not found: $recipeId"
-    }
-
-    init {
-        require(recipe.steps.isNotEmpty()) { "Recipe has no steps: $recipeId" }
-    }
-
-    private val restoredStepIndex = restoreCurrentStepIndex(
-        savedStateHandle.get(KEY_CURRENT_STEP_INDEX),
-        recipe.steps.size
-    )
-    private val restoredTimers = restoreCookingTimers(
-        savedStateHandle.get<ArrayList<String>>(KEY_TIMERS) ?: arrayListOf(),
-        recipe.steps.size,
-        SystemClock.elapsedRealtime()
-    )
-    private val _uiState = MutableStateFlow(
-        CookingUiState(
-            recipe = recipe,
-            currentStepIndex = restoredStepIndex,
-            timers = restoredTimers
-        )
-    )
+    private val _uiState = MutableStateFlow(CookingUiState())
     val uiState = _uiState.asStateFlow()
 
     init {
-        restoredTimers.filter { it.remainingSeconds > 0 }.forEach { timer ->
-            timerScheduler.schedule(recipe.id, recipe.title, timer.stepIndex, timer.endTimeMillis)
-        }
-        saveProgress()
-        startTimerIfNeeded(restoredStepIndex)
         viewModelScope.launch {
+            val loadedRecipe = requireNotNull(repository.getById(recipeId)) {
+                "Recipe not found: $recipeId"
+            }
+            require(loadedRecipe.steps.isNotEmpty()) { "Recipe has no steps: $recipeId" }
+
+            val restoredStepIndex = restoreCurrentStepIndex(
+                savedStateHandle.get(KEY_CURRENT_STEP_INDEX),
+                loadedRecipe.steps.size
+            )
+            val restoredTimers = restoreCookingTimers(
+                savedStateHandle.get<ArrayList<String>>(KEY_TIMERS) ?: arrayListOf(),
+                loadedRecipe.steps.size,
+                SystemClock.elapsedRealtime()
+            )
+            _uiState.value = CookingUiState(
+                recipe = loadedRecipe,
+                currentStepIndex = restoredStepIndex,
+                timers = restoredTimers
+            )
+
+            restoredTimers.filter { it.remainingSeconds > 0 }.forEach { timer ->
+                timerScheduler.schedule(
+                    loadedRecipe.id,
+                    loadedRecipe.title,
+                    timer.stepIndex,
+                    timer.endTimeMillis,
+                    loadedRecipe.steps[timer.stepIndex].timerDoneText
+                )
+            }
+            saveProgress()
+            startTimerIfNeeded(restoredStepIndex)
+
             while (true) {
                 delay(1000.milliseconds)
                 val now = SystemClock.elapsedRealtime()
@@ -71,8 +75,9 @@ class CookingViewModel(
     }
 
     fun nextStep() {
+        val recipe = _uiState.value.recipe ?: return
         _uiState.update { state ->
-            if (state.currentStepIndex < state.recipe.steps.lastIndex) {
+            if (state.currentStepIndex < recipe.steps.lastIndex) {
                 state.copy(currentStepIndex = state.currentStepIndex + 1)
             } else {
                 state
@@ -83,6 +88,7 @@ class CookingViewModel(
     }
 
     fun previousStep() {
+        if (_uiState.value.recipe == null) return
         _uiState.update { state ->
             if (state.currentStepIndex > 0) {
                 state.copy(currentStepIndex = state.currentStepIndex - 1)
@@ -95,12 +101,14 @@ class CookingViewModel(
     }
 
     private fun startTimerIfNeeded(stepIndex: Int) {
+        val recipe = _uiState.value.recipe ?: return
         val seconds = recipe.steps[stepIndex].timerSeconds ?: return
         if (seconds <= 0 || _uiState.value.timers.any { it.stepIndex == stepIndex }) return
         startTimer(stepIndex, seconds)
     }
 
     fun restartCurrentTimer() {
+        val recipe = _uiState.value.recipe ?: return
         val stepIndex = _uiState.value.currentStepIndex
         val seconds = recipe.steps[stepIndex].timerSeconds ?: return
         if (seconds <= 0) return
@@ -108,6 +116,7 @@ class CookingViewModel(
     }
 
     private fun startTimer(stepIndex: Int, seconds: Int) {
+        val recipe = _uiState.value.recipe ?: return
         val timer = CookingTimer(
             stepIndex = stepIndex,
             endTimeMillis = SystemClock.elapsedRealtime() + seconds * 1000L,
@@ -117,7 +126,13 @@ class CookingViewModel(
             state.copy(timers = state.timers.filterNot { it.stepIndex == stepIndex } + timer)
         }
         saveProgress()
-        timerScheduler.schedule(recipe.id, recipe.title, stepIndex, timer.endTimeMillis)
+        timerScheduler.schedule(
+            recipe.id,
+            recipe.title,
+            stepIndex,
+            timer.endTimeMillis,
+            recipe.steps[stepIndex].timerDoneText
+        )
         Log.d("CookingTimer", "Timer started for step ${stepIndex + 1}")
     }
 
@@ -128,8 +143,11 @@ class CookingViewModel(
     }
 
     override fun onCleared() {
-        _uiState.value.timers.forEach { timer ->
-            timerScheduler.cancel(recipe.id, recipe.title, timer.stepIndex)
+        val recipe = _uiState.value.recipe
+        if (recipe != null) {
+            _uiState.value.timers.forEach { timer ->
+                timerScheduler.cancel(recipe.id, recipe.title, timer.stepIndex)
+            }
         }
         super.onCleared()
     }

@@ -7,25 +7,33 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.example.cookingassistant.data.AppDatabase
+import com.example.cookingassistant.data.Recipe
 import com.example.cookingassistant.data.RecipeRepository
 import com.example.cookingassistant.ui.CookingViewModel
+import com.example.cookingassistant.ui.RecipeListViewModel
 import com.example.cookingassistant.ui.screens.CookingScreen
 import com.example.cookingassistant.ui.screens.RecipeIngredientsScreen
 import com.example.cookingassistant.ui.screens.RecipeListScreen
@@ -53,8 +61,9 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
-            val repository = remember { RecipeRepository() }
-            val recipes = remember { repository.getAll() }
+            val repository = remember {
+                RecipeRepository(AppDatabase.getInstance(applicationContext).recipeDao())
+            }
             val backStack = rememberSaveable(
                 saver = listSaver<SnapshotStateList<Any>, String>(
                     save = { stack -> stack.map(::saveRoute) },
@@ -91,32 +100,59 @@ class MainActivity : ComponentActivity() {
                         entryProvider = { key ->
                             when (key) {
                                 RecipeListRoute -> NavEntry(key) {
+                                    val recipeListViewModel: RecipeListViewModel = viewModel(
+                                        factory = RecipeListViewModel.factory(repository)
+                                    )
+                                    val recipes by recipeListViewModel.recipes
+                                        .collectAsStateWithLifecycle()
+                                    val importResult by recipeListViewModel.importResult
+                                        .collectAsStateWithLifecycle()
                                     RecipeListScreen(
                                         recipes = recipes,
+                                        importResult = importResult,
                                         onRecipeClick = { id ->
                                             Log.d("CookingAssistant", "Open recipe: $id")
                                             backStack.add(IngredientsRoute(id))
-                                        }
+                                        },
+                                        onImportJson = recipeListViewModel::importRecipeJson,
+                                        onClearImportResult = recipeListViewModel::clearImportResult
                                     )
                                 }
 
                                 is IngredientsRoute -> NavEntry(key) {
-                                    val recipe = requireNotNull(repository.getById(key.recipeId)) {
-                                        "Recipe not found: ${key.recipeId}"
+                                    val recipe by produceState<Recipe?>(
+                                        initialValue = null,
+                                        key.recipeId
+                                    ) {
+                                        value = repository.getById(key.recipeId)
                                     }
-                                    RecipeIngredientsScreen(
-                                        recipe = recipe,
-                                        onStart = {
-                                            if (backStack.lastOrNull() == key) {
-                                                backStack.add(CookingRoute(key.recipeId))
-                                            }
-                                        },
-                                        onBack = {
-                                            if (backStack.lastOrNull() == key) {
-                                                backStack.removeAt(backStack.lastIndex)
-                                            }
+                                    val loadedRecipe = recipe
+                                    if (loadedRecipe == null) {
+                                        Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.recipe_loading),
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
-                                    )
+                                    } else {
+                                        RecipeIngredientsScreen(
+                                            recipe = loadedRecipe,
+                                            onStart = {
+                                                if (backStack.lastOrNull() == key) {
+                                                    backStack.add(CookingRoute(key.recipeId))
+                                                }
+                                            },
+                                            onBack = {
+                                                if (backStack.lastOrNull() == key) {
+                                                    backStack.removeAt(backStack.lastIndex)
+                                                }
+                                            }
+                                        )
+                                    }
                                 }
 
                                 is CookingRoute -> NavEntry(key) {

@@ -1,5 +1,10 @@
 package com.example.cookingassistant.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,27 +19,77 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.cookingassistant.R
 import com.example.cookingassistant.data.Recipe
+import com.example.cookingassistant.data.RecipeJsonCodec
+import com.example.cookingassistant.ui.RecipeImportResult
+import java.io.IOException
 
 @Composable
 fun RecipeListScreen(
     recipes: List<Recipe>,
+    importResult: RecipeImportResult?,
     onRecipeClick: (Int) -> Unit,
+    onImportJson: (String) -> Unit,
+    onClearImportResult: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val resources = LocalResources.current
+    var localStatusMessage by remember { mutableStateOf<String?>(null) }
+    var localStatusIsError by remember { mutableStateOf(false) }
+
+    val importFileLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        localStatusMessage = null
+        localStatusIsError = false
+        try {
+            val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use {
+                it.readText()
+            }
+            if (json.isNullOrBlank()) {
+                localStatusMessage = resources.getString(R.string.recipe_import_read_error)
+                localStatusIsError = true
+            } else {
+                onImportJson(json)
+            }
+        } catch (error: IOException) {
+            Log.e("RecipeListScreen", "Could not read selected JSON file", error)
+            localStatusMessage = resources.getString(R.string.recipe_import_read_error)
+            localStatusIsError = true
+        }
+    }
+
+    val statusMessage = when {
+        localStatusMessage != null -> localStatusMessage
+        importResult?.importedTitle != null -> stringResource(
+            R.string.recipe_import_success,
+            importResult.importedTitle
+        )
+        importResult?.isError == true -> stringResource(R.string.recipe_import_error)
+        else -> null
+    }
+    val statusIsError = localStatusIsError || importResult?.isError == true
 
     Column(
         modifier = modifier
@@ -53,6 +108,54 @@ fun RecipeListScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp)
         )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = {
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(
+                        ClipData.newPlainText(
+                            "recipe_template.json",
+                            RecipeJsonCodec.RECIPE_TEMPLATE_JSON
+                        )
+                    )
+                    onClearImportResult()
+                    localStatusMessage = resources.getString(R.string.recipe_template_copied)
+                    localStatusIsError = false
+                    Log.d("RecipeListScreen", "Copied recipe JSON template")
+                },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(text = stringResource(R.string.recipe_copy_template))
+            }
+            Button(
+                onClick = {
+                    onClearImportResult()
+                    importFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(text = stringResource(R.string.recipe_import_json))
+            }
+        }
+        if (statusMessage != null) {
+            Text(
+                text = statusMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (statusIsError) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(vertical = 20.dp),

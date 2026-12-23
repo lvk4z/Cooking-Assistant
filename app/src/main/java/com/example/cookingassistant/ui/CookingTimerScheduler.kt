@@ -22,10 +22,16 @@ class CookingTimerScheduler(context: Context) {
         "AlarmManager is unavailable"
     }
 
-    fun schedule(recipeId: Int, recipeTitle: String, stepIndex: Int, endTimeMillis: Long) {
+    fun schedule(
+        recipeId: Int,
+        recipeTitle: String,
+        stepIndex: Int,
+        endTimeMillis: Long,
+        timerDoneText: String? = null
+    ) {
         createNotificationChannel(appContext)
         notificationManager(appContext).cancel(notificationId(recipeId, stepIndex))
-        val operation = getPendingIntent(appContext, recipeId, recipeTitle, stepIndex)
+        val operation = getPendingIntent(appContext, recipeId, recipeTitle, stepIndex, timerDoneText)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
             try {
                 alarmManager.setExactAndAllowWhileIdle(
@@ -62,6 +68,7 @@ class CookingTimerScheduler(context: Context) {
         private const val EXTRA_RECIPE_ID = "recipe_id"
         private const val EXTRA_RECIPE_TITLE = "recipe_title"
         private const val EXTRA_STEP_INDEX = "step_index"
+        private const val EXTRA_TIMER_DONE_TEXT = "timer_done_text"
         private const val ACTION_TIMER_FINISHED = "com.example.cookingassistant.TIMER_FINISHED"
 
         fun hasExactAlarmAccess(context: Context): Boolean {
@@ -102,7 +109,8 @@ class CookingTimerScheduler(context: Context) {
             context: Context,
             recipeId: Int,
             recipeTitle: String,
-            stepIndex: Int
+            stepIndex: Int,
+            timerDoneText: String? = null
         ): PendingIntent {
             val intent = Intent(context, CookingTimerFinishedReceiver::class.java).apply {
                 action = ACTION_TIMER_FINISHED
@@ -110,6 +118,9 @@ class CookingTimerScheduler(context: Context) {
                 putExtra(EXTRA_RECIPE_ID, recipeId)
                 putExtra(EXTRA_RECIPE_TITLE, recipeTitle)
                 putExtra(EXTRA_STEP_INDEX, stepIndex)
+                if (!timerDoneText.isNullOrBlank()) {
+                    putExtra(EXTRA_TIMER_DONE_TEXT, timerDoneText)
+                }
             }
             return PendingIntent.getBroadcast(
                 context,
@@ -131,17 +142,28 @@ class CookingTimerScheduler(context: Context) {
             context: Context,
             recipeId: Int,
             recipeTitle: String,
-            stepIndex: Int
+            stepIndex: Int,
+            timerDoneText: String? = null
         ) {
             createNotificationChannel(context)
             if (!notificationPermissionGranted(context)) {
                 Log.w("CookingTimer", "Timer finished, but notification permission is not granted")
                 return
             }
+            val contentText = if (timerDoneText.isNullOrBlank()) {
+                context.getString(R.string.timer_notification_text, stepIndex + 1)
+            } else {
+                context.getString(
+                    R.string.timer_notification_text_with_action,
+                    stepIndex + 1,
+                    timerDoneText
+                )
+            }
             val notification = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle(context.getString(R.string.timer_notification_title, recipeTitle))
-                .setContentText(context.getString(R.string.timer_notification_text, stepIndex + 1))
+                .setContentText(contentText)
+                .setStyle(Notification.BigTextStyle().bigText(contentText))
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setAutoCancel(true)
                 .build()
@@ -156,10 +178,17 @@ class CookingTimerFinishedReceiver : BroadcastReceiver() {
         val recipeId = intent.getIntExtra("recipe_id", -1)
         val recipeTitle = intent.getStringExtra("recipe_title")
         val stepIndex = intent.getIntExtra("step_index", -1)
+        val timerDoneText = intent.getStringExtra("timer_done_text")
         if (recipeId < 0 || stepIndex < 0 || recipeTitle.isNullOrBlank()) {
             Log.e("CookingTimer", "Timer alarm received invalid data")
             return
         }
-        CookingTimerScheduler.showFinishedNotification(context, recipeId, recipeTitle, stepIndex)
+        CookingTimerScheduler.showFinishedNotification(
+            context,
+            recipeId,
+            recipeTitle,
+            stepIndex,
+            timerDoneText
+        )
     }
 }
